@@ -35,6 +35,8 @@ def get_main_keyboard(tier: int, user_id: int = 0, is_normis: bool = False) -> I
             InlineKeyboardButton(text="ℹ️ О боте", callback_data="about"),
         ],
     ]
+    if user_id in ADMIN_IDS and not is_normis:
+        rows.append([InlineKeyboardButton(text="⚙️ Админ-панель", callback_data="admin_panel")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 

@@ -29,11 +29,19 @@ router = Router()
 
 
 def is_admin(user_id: int) -> bool:
-    return user_id in ADMIN_IDS
+    return bool(ADMIN_IDS) and user_id in ADMIN_IDS
 
 
 def _deny_if_not_admin(event: Message | CallbackQuery) -> bool:
-    return not is_admin(event.from_user.id)
+    return not event.from_user or not is_admin(event.from_user.id)
+
+
+async def _reject_access(event: Message | CallbackQuery) -> None:
+    if isinstance(event, Message):
+        await event.answer("Недостаточно прав")
+    else:
+        with suppress(TelegramBadRequest):
+            await event.answer("Недостаточно прав", show_alert=True)
 
 
 @router.message(Command("admin"))
@@ -41,14 +49,10 @@ def _deny_if_not_admin(event: Message | CallbackQuery) -> bool:
 @router.message(Command("normis"))
 @router.callback_query(F.data == "admin_panel")
 async def cmd_admin_stats(event: Message | CallbackQuery, state: FSMContext):
-    user_id = event.from_user.id
     if _deny_if_not_admin(event):
-        if isinstance(event, Message):
-            await event.answer("❌ Доступ запрещен. Панель доступна только администраторам.")
-        else:
-            with suppress(TelegramBadRequest):
-                await event.answer("❌ Доступ запрещен", show_alert=True)
+        await _reject_access(event)
         return
+    user_id = event.from_user.id
 
     if state:
         await state.clear()
@@ -86,8 +90,7 @@ async def cmd_admin_stats(event: Message | CallbackQuery, state: FSMContext):
 @router.callback_query(F.data.in_({"admin_toggle_normis", "toggle_normis_mode"}))
 async def cb_admin_toggle_normis(callback: CallbackQuery):
     if _deny_if_not_admin(callback):
-        with suppress(TelegramBadRequest):
-            await callback.answer("❌ Нет доступа", show_alert=True)
+        await _reject_access(callback)
         return
 
     async with async_session_maker() as session:
@@ -106,8 +109,7 @@ async def cb_admin_toggle_normis(callback: CallbackQuery):
 @router.callback_query(F.data == "admin_diagnostics")
 async def cb_admin_diagnostics(callback: CallbackQuery, bot: Bot):
     if _deny_if_not_admin(callback):
-        with suppress(TelegramBadRequest):
-            await callback.answer("❌ Нет доступа", show_alert=True)
+        await _reject_access(callback)
         return
 
     t0 = time.monotonic()
@@ -190,6 +192,7 @@ async def cb_admin_diagnostics(callback: CallbackQuery, bot: Bot):
 @router.callback_query(F.data == "admin_test_push_self")
 async def cb_admin_test_push_self(callback: CallbackQuery):
     if _deny_if_not_admin(callback):
+        await _reject_access(callback)
         return
 
     user_id = callback.from_user.id
@@ -215,8 +218,7 @@ async def cb_admin_test_push_self(callback: CallbackQuery):
 @router.callback_query(F.data.startswith("admin_user_list_p"))
 async def cb_admin_user_list(callback: CallbackQuery):
     if _deny_if_not_admin(callback):
-        with suppress(TelegramBadRequest):
-            await callback.answer("❌ Нет доступа", show_alert=True)
+        await _reject_access(callback)
         return
 
     page_str = callback.data.replace("admin_user_list_p", "")
@@ -260,8 +262,7 @@ async def cb_admin_user_list(callback: CallbackQuery):
 @router.callback_query(F.data.startswith("admin_card_"))
 async def cb_admin_user_card(callback: CallbackQuery):
     if _deny_if_not_admin(callback):
-        with suppress(TelegramBadRequest):
-            await callback.answer("❌ Нет доступа", show_alert=True)
+        await _reject_access(callback)
         return
 
     target_id_str = callback.data.replace("admin_card_", "")
@@ -309,6 +310,7 @@ async def cb_admin_user_card(callback: CallbackQuery):
 @router.callback_query(F.data.startswith("admin_grant_max7_"))
 async def cb_admin_grant_max7(callback: CallbackQuery):
     if _deny_if_not_admin(callback):
+        await _reject_access(callback)
         return
     target_id = int(callback.data.replace("admin_grant_max7_", ""))
     async with async_session_maker() as session:
@@ -323,6 +325,7 @@ async def cb_admin_grant_max7(callback: CallbackQuery):
 @router.callback_query(F.data.startswith("admin_confirm_reset_"))
 async def cb_admin_confirm_reset(callback: CallbackQuery):
     if _deny_if_not_admin(callback):
+        await _reject_access(callback)
         return
     target_id = int(callback.data.replace("admin_confirm_reset_", ""))
     kb = InlineKeyboardMarkup(inline_keyboard=[
@@ -344,6 +347,7 @@ async def cb_admin_confirm_reset(callback: CallbackQuery):
 @router.callback_query(F.data.startswith("admin_do_reset_"))
 async def cb_admin_do_reset(callback: CallbackQuery):
     if _deny_if_not_admin(callback):
+        await _reject_access(callback)
         return
 
     target_id = int(callback.data.replace("admin_do_reset_", ""))
@@ -369,6 +373,7 @@ async def cb_admin_do_reset(callback: CallbackQuery):
 @router.message(Command("reset_user"))
 async def cmd_reset_user_direct(message: Message, command: CommandObject):
     if _deny_if_not_admin(message):
+        await _reject_access(message)
         return
 
     if not command.args or not command.args.isdigit():
@@ -393,8 +398,7 @@ async def cmd_reset_user_direct(message: Message, command: CommandObject):
 @router.callback_query(F.data == "admin_reset_user")
 async def cb_admin_reset_user(callback: CallbackQuery, state: FSMContext):
     if _deny_if_not_admin(callback):
-        with suppress(TelegramBadRequest):
-            await callback.answer("❌ Нет доступа", show_alert=True)
+        await _reject_access(callback)
         return
 
     with suppress(TelegramBadRequest):
@@ -413,6 +417,7 @@ async def cb_admin_reset_user(callback: CallbackQuery, state: FSMContext):
 @router.message(AdminResetUserStates.waiting_target_user_id)
 async def process_admin_reset_user_id(message: Message, state: FSMContext):
     if _deny_if_not_admin(message):
+        await _reject_access(message)
         return
     if not message.text:
         await message.answer("❌ Введите текстовый числовой Telegram ID:")
@@ -444,8 +449,7 @@ async def process_admin_reset_user_id(message: Message, state: FSMContext):
 @router.callback_query(F.data == "admin_create_broadcast")
 async def cb_admin_create_broadcast(callback: CallbackQuery, state: FSMContext):
     if _deny_if_not_admin(callback):
-        with suppress(TelegramBadRequest):
-            await callback.answer("❌ Нет доступа", show_alert=True)
+        await _reject_access(callback)
         return
 
     with suppress(TelegramBadRequest):
@@ -463,6 +467,7 @@ async def cb_admin_create_broadcast(callback: CallbackQuery, state: FSMContext):
 @router.message(AdminBroadcastStates.waiting_broadcast_message)
 async def process_admin_broadcast_message(message: Message, state: FSMContext):
     if _deny_if_not_admin(message):
+        await _reject_access(message)
         return
 
     async with async_session_maker() as session:
@@ -489,6 +494,7 @@ async def process_admin_broadcast_message(message: Message, state: FSMContext):
 @router.callback_query(AdminBroadcastStates.waiting_broadcast_confirm, F.data == "admin_execute_broadcast")
 async def cb_admin_execute_broadcast(callback: CallbackQuery, state: FSMContext, bot: Bot):
     if _deny_if_not_admin(callback):
+        await _reject_access(callback)
         return
 
     data = await state.get_data()
@@ -532,8 +538,7 @@ async def cb_admin_execute_broadcast(callback: CallbackQuery, state: FSMContext,
 @router.callback_query(F.data == "admin_create_promo")
 async def cb_admin_create_promo(callback: CallbackQuery, state: FSMContext):
     if _deny_if_not_admin(callback):
-        with suppress(TelegramBadRequest):
-            await callback.answer("❌ Нет доступа", show_alert=True)
+        await _reject_access(callback)
         return
 
     with suppress(TelegramBadRequest):
@@ -551,6 +556,7 @@ async def cb_admin_create_promo(callback: CallbackQuery, state: FSMContext):
 @router.message(AdminPromoStates.waiting_code)
 async def process_admin_promo_code(message: Message, state: FSMContext):
     if _deny_if_not_admin(message):
+        await _reject_access(message)
         return
     if not message.text:
         await message.answer("❌ Отправьте название промокода текстом:")
@@ -572,6 +578,7 @@ async def process_admin_promo_code(message: Message, state: FSMContext):
 @router.callback_query(AdminPromoStates.waiting_tier, F.data.startswith("admin_tier_"))
 async def process_admin_promo_tier(callback: CallbackQuery, state: FSMContext):
     if _deny_if_not_admin(callback):
+        await _reject_access(callback)
         return
     tier = int(callback.data.replace("admin_tier_", ""))
     await state.update_data(tier=tier)
@@ -591,6 +598,7 @@ async def process_admin_promo_tier(callback: CallbackQuery, state: FSMContext):
 @router.message(AdminPromoStates.waiting_days)
 async def process_admin_promo_days(message: Message, state: FSMContext):
     if _deny_if_not_admin(message):
+        await _reject_access(message)
         return
     if not message.text:
         await message.answer("❌ Введите число дней целым числом:")
@@ -615,6 +623,7 @@ async def process_admin_promo_days(message: Message, state: FSMContext):
 @router.message(AdminPromoStates.waiting_max_uses)
 async def process_admin_promo_max_uses(message: Message, state: FSMContext):
     if _deny_if_not_admin(message):
+        await _reject_access(message)
         return
     if not message.text:
         await message.answer("❌ Введите количество активаций целым числом:")
@@ -673,6 +682,7 @@ async def process_admin_promo_max_uses(message: Message, state: FSMContext):
 @router.callback_query(F.data == "admin_list_promos")
 async def cb_admin_list_promos(callback: CallbackQuery):
     if _deny_if_not_admin(callback):
+        await _reject_access(callback)
         return
 
     async with async_session_maker() as session:
@@ -730,6 +740,7 @@ async def cb_admin_list_promos(callback: CallbackQuery):
 @router.callback_query(F.data.startswith("admin_promo_toggle_"))
 async def cb_admin_promo_toggle(callback: CallbackQuery):
     if _deny_if_not_admin(callback):
+        await _reject_access(callback)
         return
     promo_id = int(callback.data.replace("admin_promo_toggle_", ""))
     async with async_session_maker() as session:
