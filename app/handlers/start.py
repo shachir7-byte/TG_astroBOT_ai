@@ -14,7 +14,8 @@ from app.services.math import get_zodiac_sign, calculate_all_core_numbers, get_z
 from app.keyboards import (
     get_main_keyboard, get_zodiac_keyboard, get_shop_keyboard,
     get_gender_keyboard, get_reply_skip, get_back_keyboard,
-    get_main_reply_keyboard, get_back_to_menu_ikb
+    get_main_reply_keyboard, get_back_to_menu_ikb,
+    get_forecasts_keyboard, get_mydata_keyboard,
 )
 from app.content.common import WELCOME_MESSAGES, LEGAL_DISCLAIMER
 from app.states import RegStates
@@ -116,17 +117,8 @@ async def show_main_menu(message: Message, user=None):
     text = (
         f"👋 <b>С возвращением, {first_name}!</b>\n\n"
         f"✨ <b>Твой астро-профиль:</b>\n"
-        f"♎️ Знак: <b>{zodiac}</b> | Тариф: <b>{sub_title}</b>\n"
-        f"🎁 Доступно триал-расчетов: <b>{trials_left}</b>\n\n"
-        f"🔮 <b>Что разберем сегодня?</b>\n"
-        f"• 🔮 <b>Прогноз на сегодня</b> — личный расклад и биоритмы\n"
-        f"• 🔤 <b>Код имени (Буквица)</b> — сакральный разбор имени\n"
-        f"• 📐 <b>Квадрат Пифагора</b> — психоматрица личности\n"
-        f"• 🌌 <b>Натальная карта</b> — планеты и асцендент\n"
-        f"• 💞 <b>Совместимость пар</b> — нумерология и стихии\n"
-        f"• 🧬 <b>Арканы Таро</b> — кармический долг и судьба\n"
-        f"• 🌙 <b>Оракул Снов</b> & 📈 <b>Биоритмы</b>\n\n"
-        f"📢 <a href=\"{CHANNEL_INVITE_LINK}\">Присоединяйтесь к нашему Сообществу</a>"
+        f"♎️ Знак: <b>{zodiac}</b> | Тариф: <b>{sub_title}</b>\n\n"
+        f"Выбери нужный раздел ниже:"
     )
 
     await message.answer(
@@ -134,6 +126,34 @@ async def show_main_menu(message: Message, user=None):
         reply_markup=get_main_keyboard(tier, user.user_id, is_normis=is_normis),
         parse_mode="HTML"
     )
+
+
+@router.callback_query(F.data == "menu_forecasts")
+async def cb_menu_forecasts(callback: CallbackQuery):
+    async with async_session_maker() as session:
+        repo = UserRepo(session)
+        user = await repo.get(callback.from_user.id)
+        is_max = bool(user and user.is_max_active())
+    with suppress(TelegramBadRequest):
+        await callback.message.edit_text(
+            "🔮 <b>Раздел «Прогнозы»</b>\n\nВыбери нужный инструмент:",
+            reply_markup=get_forecasts_keyboard(is_max=is_max),
+            parse_mode="HTML",
+        )
+    with suppress(TelegramBadRequest):
+        await callback.answer()
+
+
+@router.callback_query(F.data == "menu_mydata")
+async def cb_menu_mydata(callback: CallbackQuery):
+    with suppress(TelegramBadRequest):
+        await callback.message.edit_text(
+            "✨ <b>Раздел «Мои данные»</b>\n\nВыбери нужный инструмент:",
+            reply_markup=get_mydata_keyboard(),
+            parse_mode="HTML",
+        )
+    with suppress(TelegramBadRequest):
+        await callback.answer()
 
 
 @router.callback_query(RegStates.waiting_gender, F.data.startswith("gender_"))
@@ -337,17 +357,8 @@ async def cb_back_main(callback: CallbackQuery, state: FSMContext):
             text = (
                 f"👋 <b>С возвращением, {first_name}!</b>\n\n"
                 f"✨ <b>Твой астро-профиль:</b>\n"
-                f"♎️ Знак: <b>{zodiac}</b> | Тариф: <b>{sub_title}</b>\n"
-                f"🎁 Доступно триал-расчетов: <b>{trials_left}</b>\n\n"
-                f"🔮 <b>Что разберем сегодня?</b>\n"
-                f"• 🔮 <b>Прогноз на сегодня</b> — личный расклад и биоритмы\n"
-                f"• 🔤 <b>Код имени (Буквица)</b> — сакральный разбор имени\n"
-                f"• 📐 <b>Квадрат Пифагора</b> — психоматрица личности\n"
-                f"• 🌌 <b>Натальная карта</b> — планеты и асцендент\n"
-                f"• 💞 <b>Совместимость пар</b> — нумерология и стихии\n"
-                f"• 🧬 <b>Арканы Таро</b> — кармический долг и судьба\n"
-                f"• 🌙 <b>Оракул Снов</b> & 📈 <b>Биоритмы</b>\n\n"
-                f"📢 <a href=\"{CHANNEL_INVITE_LINK}\">Присоединяйтесь к нашему Сообществу</a>"
+                f"♎️ Знак: <b>{zodiac}</b> | Тариф: <b>{sub_title}</b>\n\n"
+                f"Выбери нужный раздел ниже:"
             )
             with suppress(TelegramBadRequest):
                 await callback.message.edit_text(text, reply_markup=get_main_keyboard(tier, user.user_id, is_normis=is_normis), parse_mode="HTML")
@@ -452,14 +463,13 @@ async def cb_about(callback: CallbackQuery):
 
     with suppress(TelegramBadRequest):
         await callback.message.edit_text(
-            f"👤 <b>Профиль: {full_name}</b>\n\n"
+            f"ℹ️ <b>О боте</b>\n\n"
+            f"👤 Пользователь: <b>{full_name}</b>\n"
             f"🆔 Ваш ID: <code>{callback.from_user.id}</code>\n"
-            f"💳 Ваш тариф: <b>{tier_name}</b>\n"
+            f"💳 Тариф: <b>{tier_name}</b>\n"
             f"♎ Знак зодиака: <b>{zodiac}</b>\n"
-            f"📅 Дата рождения: <b>{dob_str}</b>\n"
-            f"{admin_status}\n"
-            f"📢 <a href=\"{CHANNEL_INVITE_LINK}\">Присоединяйтесь к нашему Сообществу</a>\n\n"
-            "🔮 <b>astro_bot v6.0 (Stars & Push Edition)</b>\n"
+            f"📅 Дата рождения: <b>{dob_str}</b>\n\n"
+            f"🔗 <a href=\"{CHANNEL_INVITE_LINK}\">Наш канал</a>\n\n"
             + LEGAL_DISCLAIMER,
             reply_markup=get_back_to_menu_ikb(),
             parse_mode="HTML"

@@ -1,7 +1,7 @@
 from enum import IntEnum
 from datetime import datetime, date, timedelta, timezone
 from typing import Optional, List, Dict, Any, Tuple
-from sqlalchemy import BigInteger, String, Date, DateTime, Integer, Boolean, ForeignKey, func, select, desc, text
+from sqlalchemy import BigInteger, String, Date, DateTime, Integer, Boolean, ForeignKey, UniqueConstraint, func, select, desc, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 from sqlalchemy.ext.asyncio import AsyncAttrs, create_async_engine, async_sessionmaker, AsyncSession
 from sqlalchemy.exc import IntegrityError, OperationalError
@@ -10,7 +10,7 @@ from app.config import (
     DATABASE_URL, TIER_FREE, TIER_MEDIUM, TIER_MAX,
     FREE_USES_PER_PERIOD, FREE_PERIOD_DAYS, TIER_NAMES,
     DOB_CHANGE_COOLDOWN_DAYS, MAX_DOB_CHANGES_TOTAL, FREE_TRIALS_DEFAULT,
-    MASTER_PROMO_CODE
+    MASTER_PROMO_CODE, DEFAULT_TIMEZONE, DAILY_DEFAULT_TIME
 )
 
 
@@ -202,6 +202,87 @@ class PromoUsage(Base):
     promo_code: Mapped[str] = mapped_column(String(50), nullable=False)
     user_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.user_id"), nullable=False)
     used_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc_naive)
+
+
+class Subscription(Base):
+    __tablename__ = "subscriptions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.user_id"), nullable=False, index=True)
+    tier: Mapped[int] = mapped_column(Integer, default=TIER_FREE)
+    started_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc_naive)
+    expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    is_infinite: Mapped[bool] = mapped_column(Boolean, default=False)
+    notify_expiry: Mapped[bool] = mapped_column(Boolean, default=True)
+    source: Mapped[str] = mapped_column(String(50), default="payment")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc_naive)
+
+
+class UserProfile(Base):
+    __tablename__ = "user_profiles"
+
+    user_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.user_id"), primary_key=True)
+    timezone: Mapped[str] = mapped_column(String(64), default=DEFAULT_TIMEZONE)
+    birth_time: Mapped[Optional[str]] = mapped_column(String(5), nullable=True)
+    birth_city: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    zodiac_sign: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc_naive, onupdate=now_utc_naive)
+
+
+class DailySettings(Base):
+    __tablename__ = "daily_settings"
+
+    user_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.user_id"), primary_key=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    time_local: Mapped[str] = mapped_column(String(5), default=DAILY_DEFAULT_TIME)
+    tz: Mapped[str] = mapped_column(String(64), default=DEFAULT_TIMEZONE)
+    filter: Mapped[str] = mapped_column(String(50), default="my_sign")
+    tarot_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    tarot_until: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    tarot_time_local: Mapped[str] = mapped_column(String(5), default=DAILY_DEFAULT_TIME)
+    tarot_demo_shown: Mapped[bool] = mapped_column(Boolean, default=False)
+    tarot_draw_count: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class Promocode(Base):
+    __tablename__ = "promocodes"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    code: Mapped[str] = mapped_column(String(50), unique=True, nullable=False, index=True)
+    kind: Mapped[str] = mapped_column(String(30), default="max")
+    duration_days: Mapped[int] = mapped_column(Integer, default=2)
+    max_activations: Mapped[int] = mapped_column(Integer, default=10)
+    activations_used: Mapped[int] = mapped_column(Integer, default=0)
+    expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc_naive)
+
+
+class SentNotification(Base):
+    __tablename__ = "sent_notifications"
+    __table_args__ = (
+        UniqueConstraint("user_id", "kind", "subscription_id", name="uq_sent_notif_sub"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(BigInteger, nullable=False, index=True)
+    kind: Mapped[str] = mapped_column(String(50), nullable=False, index=True)
+    subscription_id: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    sent_date: Mapped[date] = mapped_column(Date, nullable=False, index=True)
+    sent_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc_naive)
+
+
+class PaymentsLog(Base):
+    __tablename__ = "payments_log"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(BigInteger, nullable=False, index=True)
+    invoice_payload: Mapped[str] = mapped_column(String(200), unique=True, nullable=False)
+    telegram_charge_id: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    amount: Mapped[int] = mapped_column(Integer, nullable=False)
+    currency: Mapped[str] = mapped_column(String(10), default="XTR")
+    status: Mapped[str] = mapped_column(String(30), default="pre_checkout")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now_utc_naive)
 
 
 engine = create_async_engine(DATABASE_URL, echo=False, pool_pre_ping=True)

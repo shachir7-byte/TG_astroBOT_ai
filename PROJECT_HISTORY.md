@@ -1,5 +1,11 @@
 # PROJECT_HISTORY.md — Инженерные заметки `astro_bot_aiMOD`
 
+## [v12.2 — Subscriptions, Daily Horoscope/Tarot, \STAR & Alembic] (2026-12-02)
+- **Alembic (`001`–`004`):** добавлены таблицы `subscriptions`, `user_profiles`, `daily_settings`, `promocodes` (seed `\STAR`: 2 дня, лимит 10, до `31.01.2027`), `sent_notifications`, `payments_log`.
+- **Профиль и пуши истечения:** экран `👤 Профиль` (`FREE` / `MAX` / `MAX ∞`), 3 идемпотентных пуша в таймзоне юзера (`Europe/Moscow` дефолт) с `notify_expiry`.
+- **Ежедневные рассылки:** гороскоп (MAX) + расклад (включён в MAX или покупка за `10 ⭐` на 7 дней с демо) объединяются в 1 сообщение; сдвиг `+15 минут` при пуше истечения; идемпотентный `pre_checkout_query`.
+- **Меню и канал:** структура по п. 7, кнопка `🔗 Наш канал` без текста под меню, `/admin` строго по команде.
+
 ## [v12.1 — Paywall, Visual Dashboards & Subscription Engine] (2026-11-26)
 - **Единый слой доступа (`app/services/access.py`):**
   - `check_feature_access(user, feature_key)` — единая проверка (подписка MAX, бессрочная разблокировка или 24ч-доступ для динамических разделов).

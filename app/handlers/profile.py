@@ -18,87 +18,90 @@ from app.models import UserRepo, async_session_maker
 from app.keyboards import get_back_keyboard, get_main_reply_keyboard, get_back_to_menu_ikb
 from app.states.registration import NatalChartStates
 from app.services.math import calculate_natal_chart, get_zodiac_name_ru
-from app.services.access import check_feature_access, build_paywall_block, has_active_subscription, DIVIDER
+from app.services.access import check_feature_access, build_paywall_block, DIVIDER
 from app.services.renderers import render_natal_dashboard
+from app.services.subscriptions import get_profile_summary
+from app.content.texts import (
+    PROFILE_TEMPLATE,
+    PROFILE_PROMO_HINT,
+    PROFILE_BTN_EXTEND,
+    PROFILE_BTN_BUY_MAX,
+    PROFILE_BTN_PROMO,
+    PROFILE_BTN_NOTIFICATIONS,
+)
 from app.content.common import LEGAL_DISCLAIMER
 
 router = Router()
 
 
 @router.message(Command("profile"))
-@router.message(F.text == "👤 Мой профиль")
-async def cmd_profile(message: Message, bot: Bot):
+@router.message(F.text.in_({"👤 Профиль", "👤 Мой профиль"}))
+@router.callback_query(F.data == "profile_view")
+async def cmd_profile(event: Message | CallbackQuery, bot: Bot):
+    user_id = event.from_user.id
     async with async_session_maker() as session:
         repo = UserRepo(session)
-        user = await repo.get(message.from_user.id)
+        user = await repo.get(user_id)
         if not user:
-            user = await repo.get_or_create(
-                message.from_user.id,
-                first_name=message.from_user.first_name,
-                last_name=message.from_user.last_name
+            await repo.get_or_create(
+                user_id,
+                first_name=event.from_user.first_name,
+                last_name=event.from_user.last_name,
+                username=event.from_user.username,
             )
+            await session.commit()
 
-        is_max = has_active_subscription(user)
-        if is_max:
-            exp = user.max_expires_at or user.sub_expires_at
-            exp_str = f"до {exp.strftime('%d.%m.%Y')}" if (exp and exp.year < 2100) else "Навсегда"
-            sub_status = f"👑 MAX (активна {exp_str})"
+        summary = await get_profile_summary(session, user_id)
+        await session.commit()
+
+    is_max = summary["is_max"]
+    if is_max:
+        if summary["is_infinite"]:
+            sub_dates_block = (
+                f"• <b>Начало:</b> {summary['started_at'] or '—'}\n"
+                f"• <b>Окончание:</b> бессрочно\n"
+            )
         else:
-            sub_status = "🆓 Базовый"
-
-        zodiac = get_zodiac_name_ru(user.zodiac_sign) if user.zodiac_sign else "Не указан"
-        dob_str = user.dob.strftime("%d.%m.%Y") if user.dob else "Не указана"
-        btime_str = user.birth_time or "Не указано"
-        bcity_str = user.birth_city or "Не указан"
-
-        first_name = user.first_name or message.from_user.first_name or "Не указано"
-        last_name = f" {user.last_name}" if user.last_name else ""
-        full_name = f"{first_name}{last_name}".strip()
-        uname = f" (@{message.from_user.username})" if message.from_user.username else ""
-
-        natal_line = ""
-        if user.natal_sun or user.natal_moon or user.natal_asc:
-            natal_line = (
-                f"\n🌌 <b>Натальное ядро:</b>\n"
-                f"☀️ {user.natal_sun or '—'} • 🌙 {user.natal_moon or '—'} • ⬆️ {user.natal_asc or '—'}\n"
+            days_left = summary["days_left"]
+            warn = " ⚠️" if (days_left is not None and days_left <= 3) else ""
+            sub_dates_block = (
+                f"• <b>Начало:</b> {summary['started_at'] or '—'}\n"
+                f"• <b>Окончание:</b> {summary['expires_at'] or '—'}\n"
+                f"• <b>Осталось дней:</b> {days_left}{warn}\n"
             )
+    else:
+        sub_dates_block = ""
 
-        is_admin = message.from_user.id in ADMIN_IDS
-        is_normis = getattr(user, "is_normis_mode", False)
+    text = PROFILE_TEMPLATE.format(
+        full_name=summary["full_name"],
+        sun_sign=summary["sun_sign"],
+        dob=summary["dob"],
+        reg_date=summary["reg_date"],
+        tier_status=summary["tier_status"],
+        sub_dates_block=sub_dates_block,
+        stars_spent=summary["stars_spent"],
+        promos_count=summary["promos_count"],
+        promo_hint=PROFILE_PROMO_HINT,
+    )
 
-    kb_rows = []
-    if not is_max:
-        kb_rows.append([InlineKeyboardButton(text="👑 Оформить подписку MAX", callback_data="sub_screen:profile")])
-    kb_rows.extend([
-        [InlineKeyboardButton(text="📅 Редактировать дату рождения", callback_data="change_dob")],
-        [InlineKeyboardButton(text="🔗 Реферальная ссылка", callback_data="referral_info")],
-        [InlineKeyboardButton(text="⚙️ Авторассылка", callback_data="notify_settings")],
-        [InlineKeyboardButton(text="🎟️ Ввести промокод", callback_data="enter_promo")],
-    ])
-
-    admin_status = ""
-    if is_admin:
-        normis_str = "ВКЛ (Панель скрыта)" if is_normis else "ВЫКЛ (Панель видима)"
-        admin_status = f"\n👑 Режим Администратора: {normis_str}\n"
-        if not is_normis:
-            kb_rows.insert(0, [InlineKeyboardButton(text="⚙️ Админ-панель (/admin)", callback_data="admin_panel")])
-        kb_rows.append([InlineKeyboardButton(text="👁️ Переключить Нормис-мод", callback_data="admin_toggle_normis")])
-
+    sub_btn_text = PROFILE_BTN_EXTEND if is_max else PROFILE_BTN_BUY_MAX
+    kb_rows = [
+        [InlineKeyboardButton(text=sub_btn_text, callback_data="sub_screen:profile")],
+        [
+            InlineKeyboardButton(text=PROFILE_BTN_PROMO, callback_data="enter_promo"),
+            InlineKeyboardButton(text=PROFILE_BTN_NOTIFICATIONS, callback_data="notify_settings"),
+        ],
+        [InlineKeyboardButton(text="🏠 Главное меню", callback_data="cb_main_menu")],
+    ]
     kb = InlineKeyboardMarkup(inline_keyboard=kb_rows)
 
-    text = (
-        f"👤 <b>Профиль: {full_name}{uname}</b>\n"
-        f"{DIVIDER}\n"
-        f"📅 <b>Дата рождения:</b> {dob_str}\n"
-        f"🕒 <b>Время и город:</b> {btime_str} • {bcity_str}\n"
-        f"♎ <b>Знак зодиака:</b> {zodiac}"
-        f"{natal_line}\n"
-        f"💳 <b>Подписка:</b> {sub_status}\n"
-        f"{admin_status}"
-        f"{DIVIDER}\n"
-        + LEGAL_DISCLAIMER
-    )
-    await message.answer(text, reply_markup=kb, parse_mode="HTML")
+    if isinstance(event, CallbackQuery):
+        with suppress(TelegramBadRequest):
+            await event.message.edit_text(text, reply_markup=kb, parse_mode="HTML")
+        with suppress(TelegramBadRequest):
+            await event.answer()
+    else:
+        await event.answer(text, reply_markup=kb, parse_mode="HTML")
 
 
 @router.message(F.text == "💎 Подписка MAX")

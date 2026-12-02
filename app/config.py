@@ -72,7 +72,13 @@ PRICE_PYTHAGORAS_ONCE = 20
 PRICE_COMPATIBILITY_ONCE = 25
 SUBSCRIPTION_DAYS = 30
 
-# ===== PUSH SCHEDULER =====
+# ===== PUSH SCHEDULER & TIMEZONE =====
+DEFAULT_TIMEZONE = os.getenv("DEFAULT_TIMEZONE", "Europe/Moscow")
+DAILY_DEFAULT_TIME = "12:00"
+EXPIRY_DAILY_SHIFT_MINUTES = 15  # Shift daily message by +15 min if expiry push fires on same slot
+EXPIRY_PUSH_DAYS = (3, 1, 0)     # 3 days before, 1 day before, last day
+INFINITE_SUB_YEAR_THRESHOLD = 2090
+
 PUSH_NOTIFICATION_DAYS = [0, 2, 4]  # Mon, Wed, Fri (3 times a week)
 PUSH_SCHEDULE = {
     0: "20:00",  # Monday: energy of the week, career, stress relief
@@ -80,6 +86,16 @@ PUSH_SCHEDULE = {
     4: "20:00",  # Friday: weekend, rest, romance
 }
 PUSH_ANTI_SPAM_HOURS = 6
+
+# ===== DAILY TAROT (WITHOUT MAX) =====
+TAROT_DAILY_PRICE_STARS = 10
+TAROT_DAILY_DAYS = 7
+
+# ===== PROMO \STAR CONFIG =====
+PROMO_STAR_CODE = "\\STAR"
+PROMO_STAR_DURATION_DAYS = 2
+PROMO_STAR_MAX_ACTIVATIONS = 10
+PROMO_STAR_EXPIRES_AT = "2027-01-31 23:59:59"
 
 # ===== LIMITS & TRIALS =====
 FREE_TRIALS_DEFAULT = 3

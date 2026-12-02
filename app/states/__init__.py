@@ -51,3 +51,11 @@ class BukvitsaStates(StatesGroup):
 
 class OracleStates(StatesGroup):
     waiting_for_question = State()
+
+
+class TarotTimeStates(StatesGroup):
+    waiting_custom_time = State()
+
+
+class TimezoneStates(StatesGroup):
+    waiting_custom_tz = State()

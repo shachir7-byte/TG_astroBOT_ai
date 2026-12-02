@@ -4,58 +4,68 @@ from app.config import (
     PRICE_PYTHAGORAS_STARS, PRICE_COMPATIBILITY_STARS, PRICE_NATAL_STARS, PRICE_ARCANUM_STARS, PRICE_MAX_SUB_STARS,
     ZODIAC_SIGNS, ADMIN_IDS, CHANNEL_INVITE_LINK
 )
+from app.content.texts import CHANNEL_BTN_TEXT, TAROT_DAILY_BUY_BTN
 
 
 def get_main_reply_keyboard(tier: int = 0, user_id: int = 0, is_normis: bool = False) -> ReplyKeyboardMarkup:
-    """v11.0 Reply Keyboard layout."""
+    """Reply Keyboard layout aligned with p.7."""
     keyboard = [
-        [KeyboardButton(text="🔮 Прогноз на сегодня")],
-        [KeyboardButton(text="🔤 Код имени (Буквица)")],
-        [KeyboardButton(text="📊 Квадрат Пифагора"), KeyboardButton(text="🌌 Натальная карта")],
-        [KeyboardButton(text="💞 Совместимость"), KeyboardButton(text="🧬 Арканы Таро")],
-        [KeyboardButton(text="💤 Оракул Снов"), KeyboardButton(text="💫 Биоритмы")],
-        [KeyboardButton(text="👤 Мой профиль"), KeyboardButton(text="💎 Подписка MAX")]
+        [KeyboardButton(text="🔮 Прогноз на сегодня"), KeyboardButton(text="💫 Биоритмы")],
+        [KeyboardButton(text="👤 Профиль"), KeyboardButton(text="💎 Подписка MAX")],
     ]
     return ReplyKeyboardMarkup(keyboard=keyboard, resize_keyboard=True)
 
 
 def get_main_keyboard(tier: int, user_id: int = 0, is_normis: bool = False) -> InlineKeyboardMarkup:
-    rows = []
-    rows.append([InlineKeyboardButton(text="🔮 Прогноз на сегодня", callback_data="forecast_today")])
-    rows.append([InlineKeyboardButton(text="🔤 Код имени (Буквица)", callback_data="cb_bukvitsa")])
-
-    rows.append([
-        InlineKeyboardButton(text="📊 Квадрат Пифагора", callback_data="pythagoras_full"),
-        InlineKeyboardButton(text="🌌 Натальная карта", callback_data="natal_chart")
-    ])
-    rows.append([
-        InlineKeyboardButton(text="💞 Совместимость", callback_data="compatibility_full"),
-        InlineKeyboardButton(text="🧬 Арканы Таро", callback_data="arcanum_reading")
-    ])
-    rows.append([
-        InlineKeyboardButton(text="💤 Оракул Снов", callback_data="dream_oracle"),
-        InlineKeyboardButton(text="💫 Биоритмы", callback_data="daily_dynamics")
-    ])
-    rows.append([
-        InlineKeyboardButton(text="👥 Рефералка", callback_data="referral_info"),
-        InlineKeyboardButton(text="⚙️ Авторассылка", callback_data="notify_settings")
-    ])
-    rows.append([
-        InlineKeyboardButton(text="📢 Наше Сообщество", url=CHANNEL_INVITE_LINK)
-    ])
-    rows.append([
-        InlineKeyboardButton(text="💎 Подписка MAX", callback_data="buy_max"),
-        InlineKeyboardButton(text="🎟️ Промокод", callback_data="enter_promo")
-    ])
-
-    if user_id in ADMIN_IDS and not is_normis:
-        rows.append([InlineKeyboardButton(text="⚙️ Админ-панель (/admin)", callback_data="admin_panel")])
-
-    rows.append([
-        InlineKeyboardButton(text="📅 Сменить дату рождения", callback_data="change_dob"),
-        InlineKeyboardButton(text="👤 Профиль / О боте", callback_data="about")
-    ])
+    rows = [
+        [
+            InlineKeyboardButton(text="🔮 Прогнозы", callback_data="menu_forecasts"),
+            InlineKeyboardButton(text="✨ Мои данные", callback_data="menu_mydata"),
+        ],
+        [
+            InlineKeyboardButton(text="👤 Профиль", callback_data="profile_view"),
+            InlineKeyboardButton(text="🔔 Уведомления", callback_data="notify_settings"),
+        ],
+        [
+            InlineKeyboardButton(text="💎 Подписка MAX", callback_data="buy_max"),
+            InlineKeyboardButton(text="🎟 Промокод", callback_data="enter_promo"),
+        ],
+        [
+            InlineKeyboardButton(text=CHANNEL_BTN_TEXT, url=CHANNEL_INVITE_LINK),
+            InlineKeyboardButton(text="ℹ️ О боте", callback_data="about"),
+        ],
+    ]
     return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def get_forecasts_keyboard(is_max: bool = False) -> InlineKeyboardMarkup:
+    rows = [
+        [InlineKeyboardButton(text="🔮 Прогноз на сегодня", callback_data="forecast_today")],
+        [
+            InlineKeyboardButton(text="🧬 Арканы Таро", callback_data="arcanum_reading"),
+            InlineKeyboardButton(text="💤 Оракул Снов", callback_data="dream_oracle"),
+        ],
+        [InlineKeyboardButton(text="💫 Биоритмы", callback_data="daily_dynamics")],
+    ]
+    if not is_max:
+        rows.append([InlineKeyboardButton(text=TAROT_DAILY_BUY_BTN, callback_data="daily_tarot_screen")])
+    rows.append([InlineKeyboardButton(text="🏠 Главное меню", callback_data="cb_main_menu")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def get_mydata_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="🔤 Код имени (Буквица)", callback_data="cb_bukvitsa")],
+        [
+            InlineKeyboardButton(text="📊 Квадрат Пифагора", callback_data="pythagoras_full"),
+            InlineKeyboardButton(text="🌌 Натальная карта", callback_data="natal_chart"),
+        ],
+        [
+            InlineKeyboardButton(text="💞 Совместимость", callback_data="compatibility_full"),
+            InlineKeyboardButton(text="📅 Сменить дату рождения", callback_data="change_dob"),
+        ],
+        [InlineKeyboardButton(text="🏠 Главное меню", callback_data="cb_main_menu")],
+    ])
 
 
 def get_back_to_menu_ikb(target: str = "cb_main_menu") -> InlineKeyboardMarkup:

@@ -7,3 +7,4 @@ kerykeion==5.7.0
 geopy==2.4.1
 timezonefinder==6.5.0
 aiohttp-socks==0.8.4
+alembic==1.13.3
