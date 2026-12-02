@@ -11,6 +11,9 @@ from app.config import (
 )
 from app.models import UserRepo, async_session_maker
 from app.services.math import get_zodiac_sign, calculate_all_core_numbers, get_zodiac_name_ru
+from app.services.subscriptions import get_profile_summary, to_user_local
+from app.services.daily_service import get_or_create_daily_settings, is_tarot_paid_active
+from app.content.texts import MAIN_MENU_TEMPLATE
 from app.keyboards import (
     get_main_keyboard, get_zodiac_keyboard, get_shop_keyboard,
     get_gender_keyboard, get_reply_skip, get_back_keyboard,
@@ -89,42 +92,59 @@ async def cmd_start(message: Message, command: CommandObject | None = None, stat
         await state.set_state(RegStates.waiting_gender)
 
 
-async def show_main_menu(message: Message, user=None):
-    user_id = message.from_user.id
+async def _build_main_menu_payload(user_id: int, fallback_first_name: str, fallback_last_name: str | None = None, fallback_username: str | None = None):
     async with async_session_maker() as session:
         repo = UserRepo(session)
-        if not user or not hasattr(user, 'effective_tier'):
-            user = await repo.get_or_create(
-                user_id,
-                first_name=message.from_user.first_name,
-                last_name=message.from_user.last_name,
-                username=message.from_user.username
-            )
+        user = await repo.get_or_create(
+            user_id,
+            first_name=fallback_first_name,
+            last_name=fallback_last_name,
+            username=fallback_username,
+        )
+        summary = await get_profile_summary(session, user_id)
+        ds = await get_or_create_daily_settings(session, user_id)
+        await session.commit()
 
-        tier = user.effective_tier()
-        is_max = user.is_max_active()
-        sub_title = "💎 MAX (VIP)" if is_max else "🆓 Обычный"
+    tier = user.effective_tier()
+    is_normis = getattr(user, "is_normis_mode", False)
+    first_name = summary["full_name"] if summary["full_name"] != "Пользователь" else (fallback_first_name or "Друг")
+    zodiac = summary["sun_sign"]
 
-        trials_left = "♾️ Безлимит" if is_max else f"{user.trial_forecasts_left} шт."
+    if summary["is_infinite"]:
+        limits_line = "♾️ Безлимит (бессрочно)"
+    elif summary["is_max"]:
+        days_left = summary["days_left"]
+        warn = " ⚠️" if (days_left is not None and days_left <= 3) else ""
+        limits_line = f"⏳ Осталось <b>{days_left} дн.</b> (до {summary['expires_at']}){warn}"
+    else:
+        trials = user.trial_forecasts_left
+        if is_tarot_paid_active(ds):
+            t_local = to_user_local(ds.tarot_until, summary["timezone"])
+            t_str = t_local.strftime("%d.%m.%Y") if t_local else "—"
+            limits_line = f"🎁 Триал: {trials} шт. | 🃏 Расклад до {t_str}"
+        else:
+            limits_line = f"🎁 Триал-расчётов: <b>{trials} шт.</b>"
 
-        zodiac = user.zodiac_sign or "—"
-        if zodiac != "—":
-            zodiac = get_zodiac_name_ru(zodiac)
-
-        is_normis = getattr(user, "is_normis_mode", False)
-        first_name = user.first_name or message.from_user.first_name or "Друг"
-
-    text = (
-        f"👋 <b>С возвращением, {first_name}!</b>\n\n"
-        f"✨ <b>Твой астро-профиль:</b>\n"
-        f"♎️ Знак: <b>{zodiac}</b> | Тариф: <b>{sub_title}</b>\n\n"
-        f"Выбери нужный раздел ниже:"
+    text = MAIN_MENU_TEMPLATE.format(
+        first_name=first_name,
+        zodiac=zodiac,
+        tier_status=summary["tier_status"],
+        limits_line=limits_line,
     )
+    return text, tier, is_normis
 
+
+async def show_main_menu(message: Message, user=None):
+    text, tier, is_normis = await _build_main_menu_payload(
+        message.from_user.id,
+        message.from_user.first_name or "Друг",
+        message.from_user.last_name,
+        message.from_user.username,
+    )
     await message.answer(
         text,
-        reply_markup=get_main_keyboard(tier, user.user_id, is_normis=is_normis),
-        parse_mode="HTML"
+        reply_markup=get_main_keyboard(tier, message.from_user.id, is_normis=is_normis),
+        parse_mode="HTML",
     )
 
 
@@ -340,30 +360,18 @@ async def cb_change_dob(callback: CallbackQuery, state: FSMContext):
 async def cb_back_main(callback: CallbackQuery, state: FSMContext):
     if state:
         await state.clear()
-    async with async_session_maker() as session:
-        repo = UserRepo(session)
-        user = await repo.get(callback.from_user.id)
-        if user:
-            is_normis = getattr(user, "is_normis_mode", False)
-            tier = user.effective_tier()
-            is_max = user.is_max_active()
-            sub_title = "💎 MAX (VIP)" if is_max else "🆓 Обычный"
-            trials_left = "♾️ Безлимит" if is_max else f"{user.trial_forecasts_left} шт."
-            zodiac = user.zodiac_sign or "—"
-            if zodiac != "—":
-                zodiac = get_zodiac_name_ru(zodiac)
-            first_name = user.first_name or callback.from_user.first_name or "Друг"
-
-            text = (
-                f"👋 <b>С возвращением, {first_name}!</b>\n\n"
-                f"✨ <b>Твой астро-профиль:</b>\n"
-                f"♎️ Знак: <b>{zodiac}</b> | Тариф: <b>{sub_title}</b>\n\n"
-                f"Выбери нужный раздел ниже:"
-            )
-            with suppress(TelegramBadRequest):
-                await callback.message.edit_text(text, reply_markup=get_main_keyboard(tier, user.user_id, is_normis=is_normis), parse_mode="HTML")
-        else:
-            await cmd_start(callback.message, None, state, callback.bot)
+    text, tier, is_normis = await _build_main_menu_payload(
+        callback.from_user.id,
+        callback.from_user.first_name or "Друг",
+        callback.from_user.last_name,
+        callback.from_user.username,
+    )
+    with suppress(TelegramBadRequest):
+        await callback.message.edit_text(
+            text,
+            reply_markup=get_main_keyboard(tier, callback.from_user.id, is_normis=is_normis),
+            parse_mode="HTML",
+        )
     with suppress(TelegramBadRequest):
         await callback.answer()
 

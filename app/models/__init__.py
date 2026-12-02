@@ -10,7 +10,7 @@ from app.config import (
     DATABASE_URL, TIER_FREE, TIER_MEDIUM, TIER_MAX,
     FREE_USES_PER_PERIOD, FREE_PERIOD_DAYS, TIER_NAMES,
     DOB_CHANGE_COOLDOWN_DAYS, MAX_DOB_CHANGES_TOTAL, FREE_TRIALS_DEFAULT,
-    MASTER_PROMO_CODE, DEFAULT_TIMEZONE, DAILY_DEFAULT_TIME
+    MASTER_PROMO_CODE, DEFAULT_TIMEZONE, DAILY_DEFAULT_TIME, PROMO_STAR_CODE
 )
 
 
@@ -852,7 +852,12 @@ class UserRepo:
         mau = res_mau.scalar() or 0
 
         res_rev = await self.session.execute(select(func.sum(Payment.amount)))
-        total_revenue_xtr = res_rev.scalar() or 0
+        rev_old = res_rev.scalar() or 0
+        res_rev_log = await self.session.execute(
+            select(func.sum(PaymentsLog.amount)).where(PaymentsLog.status == "completed")
+        )
+        rev_log = res_rev_log.scalar() or 0
+        total_revenue_xtr = max(rev_old, rev_log)
 
         res_paying = await self.session.execute(select(func.count(func.distinct(Payment.user_id))))
         paying_users = res_paying.scalar() or 0
@@ -861,6 +866,31 @@ class UserRepo:
 
         res_ref = await self.session.execute(select(func.count(User.user_id)).where(User.referred_by.isnot(None)))
         total_referrals = res_ref.scalar() or 0
+
+        res_active_max = await self.session.execute(
+            select(func.count(func.distinct(Subscription.user_id))).where(
+                Subscription.tier >= TIER_MAX,
+                (Subscription.is_infinite == True) | (Subscription.expires_at > now),
+            )
+        )
+        active_max = res_active_max.scalar() or 0
+
+        res_active_tarot = await self.session.execute(
+            select(func.count(DailySettings.user_id)).where(
+                DailySettings.tarot_enabled == True,
+                DailySettings.tarot_until > now,
+            )
+        )
+        active_tarot = res_active_tarot.scalar() or 0
+
+        res_star = await self.session.execute(
+            select(Promocode.activations_used, Promocode.max_activations).where(
+                Promocode.code == PROMO_STAR_CODE
+            )
+        )
+        star_row = res_star.first()
+        star_used = star_row[0] if star_row else 0
+        star_max = star_row[1] if star_row else 10
 
         master_key = (MASTER_PROMO_CODE.lower() + "_master") if MASTER_PROMO_CODE else "__none__"
         res_master = await self.session.execute(select(func.count(PromoUsage.id)).where(PromoUsage.promo_code == master_key))
@@ -871,10 +901,14 @@ class UserRepo:
             "dau": dau,
             "wau": wau,
             "mau": mau,
+            "active_max": active_max,
+            "active_tarot": active_tarot,
             "total_revenue_xtr": total_revenue_xtr,
             "paying_users": paying_users,
             "conversion_rate": conversion_rate,
             "total_referrals": total_referrals,
+            "star_used": star_used,
+            "star_max": star_max,
             "master_promo_uses": master_uses,
         }
 

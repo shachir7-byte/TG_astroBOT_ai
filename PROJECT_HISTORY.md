@@ -1,5 +1,9 @@
 # PROJECT_HISTORY.md — Инженерные заметки `astro_bot_aiMOD`
 
+## [v12.3 — Start Header & Clean Admin Panel] (2026-12-02)
+- **Стартовый экран (`app/handlers/start.py`, `app/content/texts.py`):** общий хелпер `_build_main_menu_payload` выводит знак, статус (`FREE`/`MAX`/`MAX ∞`), остаток дней/триалов и короткую подсказку по разделам без рекламы канала под кнопками.
+- **Админ-панель (`app/handlers/admin.py`, `app/keyboards/__init__.py`):** убран риск случайного сноса всей БД (`admin_reset_confirm/execute`), добавлены метрики (`active_max`, `active_tarot`, выручка Stars, `\STAR`), `🧪 Диагностика` (БД, таблицы, Telegram API, прокси, APScheduler + тест пуша себе), управление промокодами (вкл/выкл, лимиты, создание) и безопасные действия над юзерами (`+7д MAX`, подтверждаемый сброс анкеты).
+
 ## [v12.2 — Subscriptions, Daily Horoscope/Tarot, \STAR & Alembic] (2026-12-02)
 - **Alembic (`001`–`004`):** добавлены таблицы `subscriptions`, `user_profiles`, `daily_settings`, `promocodes` (seed `\STAR`: 2 дня, лимит 10, до `31.01.2027`), `sent_notifications`, `payments_log`.
 - **Профиль и пуши истечения:** экран `👤 Профиль` (`FREE` / `MAX` / `MAX ∞`), 3 идемпотентных пуша в таймзоне юзера (`Europe/Moscow` дефолт) с `notify_expiry`.

@@ -136,15 +136,21 @@ def get_notify_keyboard(current: str = None, enabled: bool = True) -> InlineKeyb
 
 
 def get_admin_keyboard(is_normis: bool = False) -> InlineKeyboardMarkup:
-    normis_text = "👁️ Режим Нормис: ВКЛ (Админка скрыта)" if is_normis else "👁️ Посмотреть как юзер (Нормис-мод)"
+    normis_text = "🎭 Нормис-мод: ВКЛ" if is_normis else "🎭 Нормис-мод: ВЫКЛ"
     return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="👥 Список пользователей", callback_data="admin_user_list_p0")],
-        [InlineKeyboardButton(text="📢 Создать рассылку", callback_data="admin_create_broadcast")],
+        [
+            InlineKeyboardButton(text="👥 Пользователи", callback_data="admin_user_list_p0"),
+            InlineKeyboardButton(text="🧪 Диагностика", callback_data="admin_diagnostics"),
+        ],
+        [
+            InlineKeyboardButton(text="🎟 Создать промокод", callback_data="admin_create_promo"),
+            InlineKeyboardButton(text="📋 Промокоды и лимиты", callback_data="admin_list_promos"),
+        ],
+        [
+            InlineKeyboardButton(text="📢 Рассылка", callback_data="admin_create_broadcast"),
+            InlineKeyboardButton(text="👤 Сброс анкеты", callback_data="admin_reset_user"),
+        ],
         [InlineKeyboardButton(text=normis_text, callback_data="admin_toggle_normis")],
-        [InlineKeyboardButton(text="🎟️ Создать промокод", callback_data="admin_create_promo")],
-        [InlineKeyboardButton(text="📋 Список промокодов", callback_data="admin_list_promos")],
-        [InlineKeyboardButton(text="👤 Сбросить профиль юзера", callback_data="admin_reset_user")],
-        [InlineKeyboardButton(text="⚠️ Сбросить всю БД (Тест)", callback_data="admin_reset_confirm")],
         [InlineKeyboardButton(text="🏠 Главное меню", callback_data="cb_main_menu")],
     ])
 
